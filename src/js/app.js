@@ -1,17 +1,12 @@
 /**
- * StockFlow entry point (ES Module).
- * Milestone 01: Minimal initialization check only.
+ * StockFlow Application Entry Point (ES6+ Module).
+ * Milestone 02: Initializes the UI layout shell without business logic.
  */
 
-function initializeFoundation() {
-  const statusElement = document.getElementById('app-status');
+import { initLayout } from './ui/components/layout.js';
 
-  if (!statusElement) {
-    console.warn('Status element (#app-status) was not found in the DOM.');
-    return;
-  }
-
-  statusElement.textContent = 'ES module entry point (src/js/app.js) loaded successfully.';
+function bootstrapApp() {
+  initLayout();
 }
 
-document.addEventListener('DOMContentLoaded', initializeFoundation);
+document.addEventListener('DOMContentLoaded', bootstrapApp);
