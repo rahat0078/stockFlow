@@ -1,11 +1,14 @@
 /**
  * StockFlow Application Entry Point (ES6+ Module).
- * Milestone 02: Initializes the UI layout shell without business logic.
+ * Initializes centralized state/persistence and mounts the UI layout shell.
  */
 
-import { initLayout } from './ui/components/layout.js';
+import { initStore } from "./core/store.js";
+import { initLayout } from "./ui/components/layout.js";
+
 
 function bootstrapApp() {
+  initStore();
   initLayout();
 }
 
