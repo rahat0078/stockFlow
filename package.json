@@ -1,0 +1,19 @@
+{
+  "name": "stockflow",
+  "version": "1.0.0",
+  "description": "StockFlow — Smart Inventory & Order Management System",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "keywords": [
+    "inventory",
+    "orders",
+    "vanilla-js",
+    "localstorage"
+  ],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "private": "true"
+}
