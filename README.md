@@ -1,24 +1,68 @@
 # StockFlow — Smart Inventory & Order Management System
 
-## Project Overview
+StockFlow is a client-side inventory and order management web application built with **HTML5**, **Tailwind CSS 4**, **DaisyUI 5**, and **Vanilla JavaScript (ES6+ Native Modules)**, using browser **`LocalStorage`** for client-side state persistence. It follows a modular architecture that separates UI views and components from business services, centralized state management, seed data, and shared utilities.
 
-StockFlow is an internal inventory and order management web application for a fictional e-commerce business. It is being developed step by step as a Vanilla JavaScript application with client-side persistence via `localStorage` and a modular architecture separating UI rendering, business services, centralized state, seed data, and utilities.
+---
 
-## Technology Stack
+## Key Features
 
-* **Markup & Styling:** HTML5, CSS3, Tailwind CSS 4, and DaisyUI 5 (planned from Milestone 02 onward)
-* **Application Logic:** Vanilla JavaScript (ES6+ native ES modules)
-* **Persistence:** Browser `localStorage`
-* **Version Control & Tooling:** Git, GitHub, Node.js, npm, and Visual Studio Code
+* **Product Catalog Management:** Create, read, update, and delete products with SKU format and uniqueness checks, category filtering, live search by name or SKU, price and stock sorting, and protection against deleting products referenced in active or completed orders.
+* **Inventory & Stock Tracking:** View summary counts (`Total Stock Units`, `In Stock`, `Low Stock`, `Out of Stock`), increase or decrease stock quantities with required adjustment reasons and live projected-stock previews, enforce negative-stock prevention, configure low-stock thresholds, and filter stock movement history.
+* **Order Creation & Price Snapshots:** Create multi-item customer orders with live line subtotals and order totals, validate requested quantities across duplicate or split product rows against available stock before mutation, deduct stock atomically in a single state update, and snapshot historical `unitPrice` and `lineTotal` values.
+* **Order Lifecycle & Stock Restoration:** Search and filter orders by status (`Pending`, `Processing`, `Completed`, `Cancelled`), inspect line-item details in a modal, transition statuses along permitted paths, lock `Completed` orders against cancellation or status changes, and restore stock once on cancellation (`stockRestored`) with duplicate-cancellation protection.
+* **Persistent Activity Log:** Record, normalize, search, and filter chronological audit entries across product actions, inventory and threshold adjustments, order creation, order status transitions, and order cancellations with `LocalStorage` persistence.
+* **Analytics Dashboard:** Compute real-time metrics from store state—including `Total Products`, `Total Orders`, `Total Revenue` (excluding cancelled orders), `Low-Stock Alerts` prioritized by urgency, `Top-Selling Products` aggregated from non-cancelled order line items, and `Recent Orders`.
 
-## Current Development Status
+---
 
-* **Milestone 01 (In Progress):** Project directory structure, `.gitignore`, initial HTML5 + ES module entry point (`index.html` and `src/js/app.js`), `README.md`, `AI_USAGE.md`, and initial Git/GitHub setup.
-* **Milestones 02–12:** Not yet implemented. Dashboard analytics, product management, inventory management, order management, activity logging, full responsive UI, testing, and final submission documentation will follow in subsequent milestones.
+## Architecture & Folder Structure
 
-## Local Setup Instructions
+StockFlow separates concerns across dedicated layers so DOM rendering stays independent of state persistence and business rules:
 
-1. Clone the repository:
-   ```bash
-   git clone <YOUR_REPOSITORY_URL>
-   cd stockflow
+* **`src/js/core/`:** Centralized state store (`store.js`) and fault-tolerant `LocalStorage` persistence (`storage.js`) with seed fallback and invalid-JSON recovery.
+* **`src/js/services/`:** Pure business logic modules (`productService.js`, `inventoryService.js`, `orderService.js`, `activityService.js`, and `analyticsService.js`) with no direct DOM manipulation.
+* **`src/js/ui/`:** Navigation shell and shared components (`layout.js`, `modal.js`, `toast.js`, `common.js`) plus page views (`dashboardView.js`, `productsView.js`, `inventoryView.js`, `ordersView.js`, `activityView.js`).
+* **`src/js/utils/`:** Shared domain constants (`constants.js`), formatting and HTML escaping helpers (`formatters.js`), and input/form validators (`validators.js`).
+* **`src/data/` & `src/css/` & `dist/`:** Initial seed data (`seed.js`), Tailwind CSS 4 + DaisyUI 5 entry stylesheet (`input.css`), and compiled CSS output (`dist/styles.css`).
+
+```text
+stockflow/
+├── index.html
+├── package.json
+├── README.md
+├── AI_USAGE.md
+├── .gitignore
+├── src/
+│   ├── css/
+│   │   └── input.css
+│   ├── data/
+│   │   └── seed.js
+│   └── js/
+│       ├── app.js
+│       ├── core/
+│       │   ├── storage.js
+│       │   └── store.js
+│       ├── services/
+│       │   ├── activityService.js
+│       │   ├── analyticsService.js
+│       │   ├── inventoryService.js
+│       │   ├── orderService.js
+│       │   └── productService.js
+│       ├── ui/
+│       │   ├── components/
+│       │   │   ├── common.js
+│       │   │   ├── layout.js
+│       │   │   ├── modal.js
+│       │   │   └── toast.js
+│       │   └── views/
+│       │       ├── activityView.js
+│       │       ├── dashboardView.js
+│       │       ├── inventoryView.js
+│       │       ├── ordersView.js
+│       │       └── productsView.js
+│       └── utils/
+│           ├── constants.js
+│           ├── formatters.js
+│           └── validators.js
+└── dist/
+    └── styles.css
