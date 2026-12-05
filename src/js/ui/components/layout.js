@@ -5,6 +5,7 @@
  */
 
 import { renderActivityView } from '../views/activityView.js';
+import { renderDashboardView } from '../views/dashboardView.js';
 import { renderInventoryView } from '../views/inventoryView.js';
 import { renderOrdersView } from '../views/ordersView.js';
 import { renderProductsView } from '../views/productsView.js';
@@ -13,7 +14,7 @@ const ROUTES = {
   dashboard: {
     title: 'Dashboard',
     subtitle: 'Business overview & operational metrics',
-    description: 'Dynamic KPIs, low-stock alerts, recent orders, and top-selling products will render here in Milestone 10.'
+    description: 'Real-time KPIs, low-stock alerts, top-selling products, and recent orders.'
   },
   products: {
     title: 'Products',
@@ -122,7 +123,7 @@ export function renderActiveRoute() {
   } else if (activeRouteKey === 'activity') {
     renderActivityView(mainContent);
   } else {
-    renderRoutePlaceholder(activeRouteKey, routeConfig);
+    renderDashboardView(mainContent);
   }
 }
 
