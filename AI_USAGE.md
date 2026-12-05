@@ -40,4 +40,33 @@
 - **Incorrect / Suboptimal AI Suggestion & How I Handled It:**
   - **Issue:** Initial state handling did not explicitly guard against malformed LocalStorage strings or missing top-level collections if storage was manually altered.
   - **Fix:** Ensured `loadState()` wraps `JSON.parse()` in a `try/catch` block and validates expected top-level arrays before falling back to `createSeedState()`, preventing runtime crashes.
- 
+
+### 2. Product Management (CRUD, Search, Filter & Sort)
+
+- **Prompt Summary:**
+  > "Implement pure product business logic (`productService.js`) and the Products management UI (`productsView.js`) supporting Add, Edit, Delete, live search, category filtering, price/stock sorting, duplicate SKU prevention, and active-order delete protection."
+
+- **AI-Generated Code Snippet Used:**
+  ```javascript
+  // src/js/services/productService.js
+  const hasActiveOrderReference = (state.orders || []).some((order) => {
+    if (order.status === ORDER_STATUSES.CANCELLED) {
+      return false;
+    }
+    return Array.isArray(order.items) && order.items.some((line) => line.productId === productId);
+  });
+  ```
+
+- **Human Modifications:**
+  - Verified that `sku` inputs are trimmed and normalized to uppercase before duplicate checks so values like `" sku-101 "` and `"SKU-101"` are treated identically.
+  - Confirmed that `updateProduct()` only appends a `stockHistory` record when the numeric `stock` value actually changes, avoiding noisy logs when editing only a product's name or price.
+
+- **How I Tested:**
+  - Added a new product via the modal form and verified it appeared immediately in the table, `Activity Log`, and `LocalStorage`.
+  - Tested validation rules by submitting an existing SKU, empty fields, negative price, and negative stock—confirming inline errors appeared and invalid data was blocked.
+  - Tested live search (by name and SKU), category dropdown filtering, and sorting by price and stock.
+  - Attempted to delete a product referenced in an active order (blocked with an error toast) versus a product without active orders (deleted cleanly after confirmation), then refreshed the page to verify persistence.
+
+- **Incorrect / Suboptimal AI Suggestion & How I Handled It:**
+  - **Issue:** During review, re-rendering the entire Products view on every store update risked resetting active search/filter inputs if not preserved carefully.
+  - **Fix:** Kept active filter state (`search`, `category`, `sortBy`) synchronized with the view renderer so table updates preserve the user's current search and filter selections.

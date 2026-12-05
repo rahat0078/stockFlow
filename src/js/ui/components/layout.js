@@ -1,8 +1,10 @@
 /**
  * Layout and navigation UI controller.
- * Responsible strictly for DOM shell updates, active nav highlighting,
- * mobile drawer toggling, and mounting active view placeholders.
+ * Manages sidebar active state, header metadata, mobile drawer closure,
+ * and active view rendering (delegating feature views when implemented).
  */
+
+import { renderProductsView } from '../views/productsView.js';
 
 const ROUTES = {
   dashboard: {
@@ -13,7 +15,7 @@ const ROUTES = {
   products: {
     title: 'Products',
     subtitle: 'Catalog management, search, filtering & sorting',
-    description: 'Product catalog table, search/category filters, and add/edit/delete forms will render here in Milestone 05.'
+    description: 'Manage products, search by name or SKU, filter by category, and sort by price or stock.'
   },
   inventory: {
     title: 'Inventory',
@@ -31,6 +33,8 @@ const ROUTES = {
     description: 'Filterable audit logs for product, inventory, and order events will render here in Milestone 09.'
   }
 };
+
+let activeRouteKey = 'dashboard';
 
 function updateHeader(routeConfig) {
   const titleEl = document.getElementById('page-title');
@@ -99,13 +103,23 @@ function renderRoutePlaceholder(routeKey, routeConfig) {
   mainContent.appendChild(card);
 }
 
-export function navigateTo(routeKey) {
-  const targetRoute = ROUTES[routeKey] ? routeKey : 'dashboard';
-  const routeConfig = ROUTES[targetRoute];
+export function renderActiveRoute() {
+  const routeConfig = ROUTES[activeRouteKey] || ROUTES.dashboard;
+  const mainContent = document.getElementById('main-content');
 
   updateHeader(routeConfig);
-  setActiveNavItem(targetRoute);
-  renderRoutePlaceholder(targetRoute, routeConfig);
+  setActiveNavItem(activeRouteKey);
+
+  if (activeRouteKey === 'products') {
+    renderProductsView(mainContent);
+  } else {
+    renderRoutePlaceholder(activeRouteKey, routeConfig);
+  }
+}
+
+export function navigateTo(routeKey) {
+  activeRouteKey = ROUTES[routeKey] ? routeKey : 'dashboard';
+  renderActiveRoute();
   closeMobileDrawer();
 }
 
@@ -123,5 +137,5 @@ export function initLayout() {
     });
   }
 
-  navigateTo('dashboard');
+  navigateTo(activeRouteKey);
 }
