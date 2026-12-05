@@ -5,6 +5,7 @@
  */
 
 import { renderInventoryView } from '../views/inventoryView.js';
+import { renderOrdersView } from '../views/ordersView.js';
 import { renderProductsView } from '../views/productsView.js';
 
 const ROUTES = {
@@ -26,7 +27,7 @@ const ROUTES = {
   orders: {
     title: 'Orders',
     subtitle: 'Customer order creation & lifecycle management',
-    description: 'Order creation workflow, status transitions, and cancellation controls will render here in Milestones 07–08.'
+    description: 'Create multi-item customer orders with automatic stock deduction and price snapshots.'
   },
   activity: {
     title: 'Activity Log',
@@ -115,6 +116,8 @@ export function renderActiveRoute() {
     renderProductsView(mainContent);
   } else if (activeRouteKey === 'inventory') {
     renderInventoryView(mainContent);
+  } else if (activeRouteKey === 'orders') {
+    renderOrdersView(mainContent);
   } else {
     renderRoutePlaceholder(activeRouteKey, routeConfig);
   }

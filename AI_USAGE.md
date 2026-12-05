@@ -102,3 +102,33 @@
 - **Incorrect / Suboptimal AI Suggestion & How I Handled It:**
   - **Issue:** A stock adjustment could be submitted with an empty or whitespace-only reason if not explicitly guarded, making stock movement logs less informative.
   - **Fix:** Enforced required non-empty reason validation in `adjustStock()` with inline form error feedback before updating state.
+
+  ### 4. Order Management: Order Creation
+
+- **Prompt Summary:**
+  > "Implement order validation and atomic order creation (`orderService.js`) plus the Orders view and dynamic multi-item Create Order modal (`ordersView.js`) with stock availability checks, price snapshots, and layout/store wiring."
+
+- **AI-Generated Code Snippet Used:**
+  ```javascript
+  // src/js/services/orderService.js
+  for (const [productId, totalRequestedQty] of requestedByProduct.entries()) {
+    const product = productMap.get(productId);
+    const availableStock = Number(product.stock) || 0;
+    if (totalRequestedQty > availableStock) {
+      errors.stock = `Insufficient stock for "${product.name}" (${product.sku}): requested ${totalRequestedQty}, available ${availableStock}.`;
+    }
+  }
+  ```
+
+- **Human Modifications:**
+  - Verified that multi-item orders aggregate quantities per product before stock checks and snapshot `unitPrice` on each line item so later product price edits do not alter historical orders.
+  - Checked that order creation updates `orders`, `products` stock, `stockHistory`, and `activities` consistently in a single state update.
+
+- **How I Tested:**
+  - Created an order with multiple product lines in the modal and verified live subtotal/total calculation, `Pending` order status, and automatic stock deduction across `Products` and `Inventory`.
+  - Attempted to place an order where one line item exceeded available stock and confirmed creation was rejected with no partial stock deduction on other items.
+  - Updated a product's price after order creation and verified the existing order's historical `unitPrice` and `totalAmount` remained unchanged across page reloads.
+
+- **Incorrect / Suboptimal AI Suggestion & How I Handled It:**
+  - **Issue:** Selecting the same product across two separate line items in the modal could bypass per-row stock checks if combined quantity exceeded available stock.
+  - **Fix:** Aggregated requested quantities by `productId` during validation (`requestedByProduct`) before approving the order or deducting stock.
