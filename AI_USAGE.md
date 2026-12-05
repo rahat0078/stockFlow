@@ -167,3 +167,34 @@
 - **Incorrect / Suboptimal AI Suggestion & How I Handled It:**
   - **Issue:** Route-level re-renders on store updates could close or disrupt an open Order Details modal if UI state was not isolated cleanly.
   - **Fix:** Kept modal rendering independent of background list refreshes and verified lifecycle actions update the state and table cleanly without stale UI references.
+
+
+  ### 6. Persistent Activity Log & Audit Feed
+
+- **Prompt Summary:**
+  > "Implement the `activityService.js` normalization, filtering, and recording module, standardize activity logging across product, inventory, and order lifecycle services, and build `activityView.js` with layout and store wiring."
+
+- **AI-Generated Code Snippet Used:**
+  ```javascript
+  // src/js/services/activityService.js
+  export function normalizeActivityCategory(rawCategory, rawType = '') {
+    const upperCat = String(rawCategory || '').trim().toUpperCase();
+    if (CATEGORY_LABELS[upperCat]) {
+      return upperCat;
+    }
+    const upperType = String(rawType || '').trim().toUpperCase();
+    return ACTION_TO_CATEGORY[upperType] || ACTIVITY_CATEGORIES.PRODUCT;
+  }
+  ```
+
+- **Human Modifications:**
+  - Verified that activity entries generated across `productService.js`, `inventoryService.js`, and `orderService.js` carry consistent categories, readable descriptions, and valid timestamps without duplicate logs per action.
+  - Confirmed `normalizeActivityCategory()` safely maps legacy or mixed-case types/categories so older seeded or stored items render cleanly without errors.
+
+- **How I Tested:**
+  - Triggered product create/edit/delete, stock increase/decrease and threshold edits, order creation, order status updates, and order cancellations, then verified each event appeared in `Activity Log` in chronological order.
+  - Tested category filtering and keyword search (by order ID, SKU, product name, and description) and verified all entries persisted in `LocalStorage` across page reloads.
+
+- **Incorrect / Suboptimal AI Suggestion & How I Handled It:**
+  - **Issue:** Inconsistent activity shapes or unnormalized category keys across modules could cause filter mismatches or missing labels on older records.
+  - **Fix:** Centralized entry construction (`buildActivityEntry`) and category normalization (`normalizeActivityCategory`) in `activityService.js` with safe fallbacks.

@@ -8,6 +8,7 @@ import { getState, setState } from '../core/store.js';
 import { ORDER_STATUSES } from '../utils/constants.js';
 import { generateId } from '../utils/formatters.js';
 import { isRequiredText } from '../utils/validators.js';
+import { ACTIVITY_CATEGORIES, buildActivityEntry } from './activityService.js';
 
 const ALLOWED_TRANSITIONS = Object.freeze({
   [ORDER_STATUSES.PENDING]: Object.freeze([
@@ -22,17 +23,6 @@ const ALLOWED_TRANSITIONS = Object.freeze({
   [ORDER_STATUSES.COMPLETED]: Object.freeze([]),
   [ORDER_STATUSES.CANCELLED]: Object.freeze([])
 });
-
-function appendActivity(draftState, action, description) {
-  const activities = Array.isArray(draftState.activities) ? draftState.activities : [];
-  activities.unshift({
-    id: generateId('act'),
-    action,
-    description,
-    timestamp: new Date().toISOString()
-  });
-  draftState.activities = activities;
-}
 
 function appendStockHistory(draftState, entry) {
   const history = Array.isArray(draftState.stockHistory) ? draftState.stockHistory : [];
@@ -252,10 +242,16 @@ export function createOrder(input = {}) {
     draft.orders = Array.isArray(draft.orders) ? draft.orders : [];
     draft.orders.unshift(newOrder);
 
-    appendActivity(
-      draft,
-      'ORDER_CREATED',
-      `Created order ${orderId} for ${customerName} (${normalizedItems.length} item line(s), total $${totalAmount.toFixed(2)}).`
+    draft.activities = Array.isArray(draft.activities) ? draft.activities : [];
+    draft.activities.unshift(
+      buildActivityEntry({
+        type: 'ORDER_CREATED',
+        category: ACTIVITY_CATEGORIES.ORDER_CREATED,
+        title: `Order ${orderId} created`,
+        description: `New order for ${customerName} (${normalizedItems.length} line item(s), total $${totalAmount.toFixed(2)}).`,
+        meta: { orderId, customerName, totalAmount },
+        timestamp: createdAt
+      })
     );
 
     return draft;
@@ -351,10 +347,20 @@ export function cancelOrder(orderId, reason = '') {
 
     draft.orders[orderIdx] = updatedOrder;
 
-    appendActivity(
-      draft,
-      'ORDER_CANCELLED',
-      `Cancelled order ${currentOrder.id} (${cleanReason})${shouldRestoreStock ? ' and restored item stock.' : '.'}`
+    draft.activities = Array.isArray(draft.activities) ? draft.activities : [];
+    draft.activities.unshift(
+      buildActivityEntry({
+        type: 'ORDER_CANCELLED',
+        category: ACTIVITY_CATEGORIES.ORDER_CANCELLED,
+        title: `Order ${currentOrder.id} cancelled`,
+        description: `Cancelled order for ${currentOrder.customerName} (${cleanReason})${shouldRestoreStock ? ' and restored item stock.' : '.'}`,
+        meta: {
+          orderId: currentOrder.id,
+          customerName: currentOrder.customerName,
+          stockRestored: shouldRestoreStock
+        },
+        timestamp: cancelledAt
+      })
     );
 
     return draft;
@@ -397,6 +403,7 @@ export function updateOrderStatus(orderId, nextStatus, reason = '') {
   }
 
   const updatedAt = new Date().toISOString();
+  const previousStatus = order.status;
   let updatedOrder = null;
 
   setState((draft) => {
@@ -418,10 +425,21 @@ export function updateOrderStatus(orderId, nextStatus, reason = '') {
     };
     draft.orders[orderIdx] = updatedOrder;
 
-    appendActivity(
-      draft,
-      'ORDER_STATUS_UPDATED',
-      `Updated order ${currentOrder.id} status from ${currentOrder.status} to ${nextStatus}.`
+    draft.activities = Array.isArray(draft.activities) ? draft.activities : [];
+    draft.activities.unshift(
+      buildActivityEntry({
+        type: 'ORDER_STATUS_UPDATED',
+        category: ACTIVITY_CATEGORIES.ORDER_STATUS,
+        title: `Order ${currentOrder.id} status changed`,
+        description: `Changed status for ${currentOrder.customerName} from ${previousStatus} to ${nextStatus}.`,
+        meta: {
+          orderId: currentOrder.id,
+          customerName: currentOrder.customerName,
+          previousStatus,
+          nextStatus
+        },
+        timestamp: updatedAt
+      })
     );
 
     return draft;

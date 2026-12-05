@@ -7,17 +7,7 @@ import { getState, setState } from '../core/store.js';
 import { DEFAULT_LOW_STOCK_THRESHOLD } from '../utils/constants.js';
 import { generateId } from '../utils/formatters.js';
 import { isNonNegativeInteger, isRequiredText } from '../utils/validators.js';
-
-function appendActivity(draftState, action, description) {
-  const activities = Array.isArray(draftState.activities) ? draftState.activities : [];
-  activities.unshift({
-    id: generateId('act'),
-    action,
-    description,
-    timestamp: new Date().toISOString()
-  });
-  draftState.activities = activities;
-}
+import { ACTIVITY_CATEGORIES, buildActivityEntry } from './activityService.js';
 
 export function deriveStockStatus(stock, lowStockThreshold = DEFAULT_LOW_STOCK_THRESHOLD) {
   const qty = Number(stock);
@@ -181,10 +171,21 @@ export function adjustStock({ productId, mode, quantity, reason } = {}) {
     draft.stockHistory = history;
 
     const signLabel = delta > 0 ? `+${delta}` : `${delta}`;
-    appendActivity(
-      draft,
-      'STOCK_ADJUSTED',
-      `Adjusted stock for "${updatedProduct.name}" (${updatedProduct.sku}) by ${signLabel} (${previousStock} -> ${nextStock}) — ${cleanReason}.`
+    draft.activities = Array.isArray(draft.activities) ? draft.activities : [];
+    draft.activities.unshift(
+      buildActivityEntry({
+        type: 'STOCK_ADJUSTED',
+        category: ACTIVITY_CATEGORIES.INVENTORY,
+        title: `Stock adjusted for "${updatedProduct.name}"`,
+        description: `${signLabel} unit(s) (${previousStock} -> ${nextStock}) for ${updatedProduct.sku} — ${cleanReason}.`,
+        meta: {
+          productId: updatedProduct.id,
+          sku: updatedProduct.sku,
+          productName: updatedProduct.name,
+          quantityChange: delta
+        },
+        timestamp
+      })
     );
 
     return draft;
@@ -212,6 +213,7 @@ export function updateLowStockThreshold(productId, threshold) {
 
   const nextThreshold = Number(threshold);
   const previousThreshold = Number(existing.lowStockThreshold ?? DEFAULT_LOW_STOCK_THRESHOLD);
+  const timestamp = new Date().toISOString();
 
   setState((draft) => {
     const idx = (draft.products || []).findIndex((item) => item.id === productId);
@@ -224,10 +226,21 @@ export function updateLowStockThreshold(productId, threshold) {
       lowStockThreshold: nextThreshold
     };
 
-    appendActivity(
-      draft,
-      'THRESHOLD_UPDATED',
-      `Updated low-stock threshold for "${existing.name}" (${existing.sku}) from ${previousThreshold} to ${nextThreshold}.`
+    draft.activities = Array.isArray(draft.activities) ? draft.activities : [];
+    draft.activities.unshift(
+      buildActivityEntry({
+        type: 'THRESHOLD_UPDATED',
+        category: ACTIVITY_CATEGORIES.INVENTORY,
+        title: `Low-stock threshold updated for "${existing.name}"`,
+        description: `Changed threshold for ${existing.sku} from ${previousThreshold} to ${nextThreshold}.`,
+        meta: {
+          productId: existing.id,
+          sku: existing.sku,
+          productName: existing.name,
+          threshold: nextThreshold
+        },
+        timestamp
+      })
     );
 
     return draft;

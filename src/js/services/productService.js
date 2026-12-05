@@ -12,17 +12,7 @@ import {
   isRequiredText,
   isValidSku
 } from '../utils/validators.js';
-
-function appendActivity(draftState, action, description) {
-  const activities = Array.isArray(draftState.activities) ? draftState.activities : [];
-  activities.unshift({
-    id: generateId('act'),
-    action,
-    description,
-    timestamp: new Date().toISOString()
-  });
-  draftState.activities = activities;
-}
+import { ACTIVITY_CATEGORIES, buildActivityEntry } from './activityService.js';
 
 function appendStockHistory(draftState, entry) {
   const history = Array.isArray(draftState.stockHistory) ? draftState.stockHistory : [];
@@ -148,12 +138,13 @@ export function createProduct(input) {
   }
 
   let createdProduct = null;
+  const timestamp = new Date().toISOString();
 
   setState((draft) => {
     const nextProduct = {
       id: generateId('prod'),
       ...validation.normalized,
-      createdAt: new Date().toISOString()
+      createdAt: timestamp
     };
 
     draft.products.unshift(nextProduct);
@@ -162,18 +153,26 @@ export function createProduct(input) {
       appendStockHistory(draft, {
         productId: nextProduct.id,
         productName: nextProduct.name,
+        sku: nextProduct.sku,
         type: 'increase',
         quantityChange: nextProduct.stock,
         previousStock: 0,
         newStock: nextProduct.stock,
-        reason: 'Initial stock upon product creation'
+        reason: 'Initial stock upon product creation',
+        timestamp
       });
     }
 
-    appendActivity(
-      draft,
-      'PRODUCT_CREATED',
-      `Created product "${nextProduct.name}" (${nextProduct.sku}) with stock ${nextProduct.stock}.`
+    draft.activities = Array.isArray(draft.activities) ? draft.activities : [];
+    draft.activities.unshift(
+      buildActivityEntry({
+        type: 'PRODUCT_CREATED',
+        category: ACTIVITY_CATEGORIES.PRODUCT,
+        title: `Created product "${nextProduct.name}"`,
+        description: `Added ${nextProduct.name} (${nextProduct.sku}) in ${nextProduct.category} with initial stock ${nextProduct.stock}.`,
+        meta: { productId: nextProduct.id, sku: nextProduct.sku, productName: nextProduct.name },
+        timestamp
+      })
     );
 
     createdProduct = nextProduct;
@@ -200,6 +199,7 @@ export function updateProduct(productId, input) {
   }
 
   let updatedProduct = null;
+  const timestamp = new Date().toISOString();
 
   setState((draft) => {
     const targetIndex = draft.products.findIndex((item) => item.id === productId);
@@ -225,18 +225,26 @@ export function updateProduct(productId, input) {
       appendStockHistory(draft, {
         productId: nextRecord.id,
         productName: nextRecord.name,
+        sku: nextRecord.sku,
         type: delta > 0 ? 'increase' : 'decrease',
         quantityChange: delta,
         previousStock,
         newStock: nextStock,
-        reason: 'Stock updated via product edit'
+        reason: 'Stock updated via product edit',
+        timestamp
       });
     }
 
-    appendActivity(
-      draft,
-      'PRODUCT_UPDATED',
-      `Updated product "${nextRecord.name}" (${nextRecord.sku}).`
+    draft.activities = Array.isArray(draft.activities) ? draft.activities : [];
+    draft.activities.unshift(
+      buildActivityEntry({
+        type: 'PRODUCT_UPDATED',
+        category: ACTIVITY_CATEGORIES.PRODUCT,
+        title: `Updated product "${nextRecord.name}"`,
+        description: `Updated details for ${nextRecord.name} (${nextRecord.sku}) — price $${nextRecord.price.toFixed(2)}, stock ${nextRecord.stock}.`,
+        meta: { productId: nextRecord.id, sku: nextRecord.sku, productName: nextRecord.name },
+        timestamp
+      })
     );
 
     updatedProduct = nextRecord;
@@ -268,12 +276,20 @@ export function deleteProduct(productId) {
     };
   }
 
+  const timestamp = new Date().toISOString();
+
   setState((draft) => {
     draft.products = (draft.products || []).filter((item) => item.id !== productId);
-    appendActivity(
-      draft,
-      'PRODUCT_DELETED',
-      `Deleted product "${target.name}" (${target.sku}).`
+    draft.activities = Array.isArray(draft.activities) ? draft.activities : [];
+    draft.activities.unshift(
+      buildActivityEntry({
+        type: 'PRODUCT_DELETED',
+        category: ACTIVITY_CATEGORIES.PRODUCT,
+        title: `Deleted product "${target.name}"`,
+        description: `Removed product ${target.name} (${target.sku}) from catalog.`,
+        meta: { productId: target.id, sku: target.sku, productName: target.name },
+        timestamp
+      })
     );
     return draft;
   });

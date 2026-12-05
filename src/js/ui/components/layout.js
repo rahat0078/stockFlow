@@ -4,6 +4,7 @@
  * and active view rendering (delegating feature views when implemented).
  */
 
+import { renderActivityView } from '../views/activityView.js';
 import { renderInventoryView } from '../views/inventoryView.js';
 import { renderOrdersView } from '../views/ordersView.js';
 import { renderProductsView } from '../views/productsView.js';
@@ -32,7 +33,7 @@ const ROUTES = {
   activity: {
     title: 'Activity Log',
     subtitle: 'Chronological audit trail of system actions',
-    description: 'Filterable audit logs for product, inventory, and order events will render here in Milestone 09.'
+    description: 'Chronological audit log of product actions, stock adjustments, and order events.'
   }
 };
 
@@ -118,6 +119,8 @@ export function renderActiveRoute() {
     renderInventoryView(mainContent);
   } else if (activeRouteKey === 'orders') {
     renderOrdersView(mainContent);
+  } else if (activeRouteKey === 'activity') {
+    renderActivityView(mainContent);
   } else {
     renderRoutePlaceholder(activeRouteKey, routeConfig);
   }
