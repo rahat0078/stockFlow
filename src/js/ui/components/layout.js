@@ -27,7 +27,7 @@ const ROUTES = {
   orders: {
     title: 'Orders',
     subtitle: 'Customer order creation & lifecycle management',
-    description: 'Create multi-item customer orders with automatic stock deduction and price snapshots.'
+    description: 'Search, filter, inspect details, transition statuses, and cancel orders with automatic stock restoration.'
   },
   activity: {
     title: 'Activity Log',

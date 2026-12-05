@@ -1,9 +1,17 @@
 /**
- * Orders view & Create Order workflow (DOM rendering and interactive line-item form).
+ * Orders management view (creation modal, search/status filters,
+ * details modal, status transitions, and cancellation flow).
  */
 
 import { getState } from '../../core/store.js';
-import { createOrder } from '../../services/orderService.js';
+import {
+  cancelOrder,
+  createOrder,
+  getAllowedOrderTransitions,
+  getFilteredOrders,
+  updateOrderStatus
+} from '../../services/orderService.js';
+import { ORDER_STATUS_LIST, ORDER_STATUSES } from '../../utils/constants.js';
 import { escapeHtml, formatCurrency, formatDate } from '../../utils/formatters.js';
 import { clearFormErrors, setFieldError } from '../../utils/validators.js';
 import {
@@ -11,8 +19,13 @@ import {
   renderOrderStatusBadge,
   renderTableShell
 } from '../components/common.js';
-import { closeModal, openModal } from '../components/modal.js';
+import { closeModal, confirmAction, openModal } from '../components/modal.js';
 import { showToast } from '../components/toast.js';
+
+const orderFilterState = {
+  search: '',
+  status: 'ALL'
+};
 
 let boundContainer = null;
 
@@ -341,19 +354,202 @@ function openCreateOrderModal() {
   });
 }
 
+function openOrderDetailsModal(orderId) {
+  const order = (getState().orders || []).find((item) => item.id === orderId);
+  if (!order) {
+    showToast('Order details not found.', 'error');
+    return;
+  }
+
+  const lineRows = (order.items || [])
+    .map((line) => {
+      const qty = Number(line.quantity) || 0;
+      const unitPrice = Number(line.unitPrice) || 0;
+      const lineTotal = line.lineTotal !== undefined ? Number(line.lineTotal) : unitPrice * qty;
+      return `
+        <tr>
+          <td>
+            <div class="font-medium">${escapeHtml(line.name)}</div>
+            <div class="text-xs text-base-content/60 font-mono">${escapeHtml(line.sku || line.productId)}</div>
+          </td>
+          <td class="text-right font-mono">${qty}</td>
+          <td class="text-right">${formatCurrency(unitPrice)}</td>
+          <td class="text-right font-semibold">${formatCurrency(lineTotal)}</td>
+        </tr>
+      `;
+    })
+    .join('');
+
+  const restorationStatusText = order.stockRestored
+    ? 'Yes — stock restored once'
+    : order.status === ORDER_STATUSES.CANCELLED
+      ? 'Not restored'
+      : 'Pending / Active';
+
+  const bodyHtml = `
+    <div class="space-y-4 text-sm">
+      <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-base-300">
+        <div>
+          <p class="text-xs text-base-content/60">Order ID</p>
+          <p class="font-mono font-bold text-base">${escapeHtml(order.id)}</p>
+          <p class="text-xs text-base-content/60 mt-0.5">Created: ${escapeHtml(formatDate(order.createdAt))}</p>
+        </div>
+        <div class="text-right">
+          ${renderOrderStatusBadge(order.status)}
+          <p class="text-xs text-base-content/65 mt-1">Stock Restored: ${escapeHtml(restorationStatusText)}</p>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 rounded-box bg-base-200/60">
+        <div>
+          <p class="text-xs text-base-content/60">Customer</p>
+          <p class="font-semibold">${escapeHtml(order.customerName)}</p>
+          ${order.customerEmail ? `<p class="text-xs text-base-content/70">${escapeHtml(order.customerEmail)}</p>` : ''}
+          ${order.customerPhone ? `<p class="text-xs text-base-content/70">${escapeHtml(order.customerPhone)}</p>` : ''}
+        </div>
+        <div>
+          <p class="text-xs text-base-content/60">Notes &amp; Cancellation Info</p>
+          <p class="text-xs text-base-content/80">${escapeHtml(order.notes || 'No order notes')}</p>
+          ${
+            order.cancellationReason
+              ? `<p class="text-xs text-error mt-1">Reason: ${escapeHtml(order.cancellationReason)}</p>`
+              : ''
+          }
+        </div>
+      </div>
+
+      <div class="overflow-x-auto border border-base-300 rounded-box">
+        <table class="table table-zebra table-sm w-full">
+          <thead>
+            <tr class="bg-base-200/70">
+              <th>Item</th>
+              <th class="text-right">Qty</th>
+              <th class="text-right">Unit Price</th>
+              <th class="text-right">Subtotal</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${lineRows || '<tr><td colspan="4" class="text-center text-base-content/60">No line items</td></tr>'}
+          </tbody>
+        </table>
+      </div>
+
+      <div class="flex items-center justify-between pt-2 border-t border-base-300">
+        <span class="font-semibold">Order Total (Snapshot)</span>
+        <span class="text-lg font-bold text-primary">${formatCurrency(order.totalAmount)}</span>
+      </div>
+    </div>
+  `;
+
+  openModal({
+    title: `Order Details — ${order.id}`,
+    bodyHtml,
+    footerHtml: `<button type="button" data-modal-close class="btn btn-primary btn-sm">Close</button>`,
+    sizeClass: 'max-w-2xl'
+  });
+}
+
+async function handleCancelOrder(orderId) {
+  const order = (getState().orders || []).find((item) => item.id === orderId);
+  if (!order) {
+    showToast('Order was not found.', 'error');
+    return;
+  }
+
+  if (order.status === ORDER_STATUSES.COMPLETED) {
+    showToast('Completed orders cannot be cancelled.', 'error');
+    return;
+  }
+
+  if (order.status === ORDER_STATUSES.CANCELLED || order.stockRestored) {
+    showToast('Order is already cancelled and stock has already been restored.', 'warning');
+    return;
+  }
+
+  const confirmed = await confirmAction({
+    title: `Cancel Order ${order.id}?`,
+    message: `Cancel order for "${order.customerName}" (${formatCurrency(order.totalAmount)}) and restore its product stock once?`,
+    confirmText: 'Cancel Order & Restore Stock',
+    cancelText: 'Keep Order',
+    danger: true
+  });
+
+  if (!confirmed) {
+    return;
+  }
+
+  const outcome = cancelOrder(orderId, 'Cancelled via Orders view');
+  if (!outcome.ok) {
+    showToast(outcome.error, 'error');
+    return;
+  }
+
+  showToast(`Order ${order.id} cancelled and stock restored.`, 'success');
+}
+
+function handleStatusChange(orderId, nextStatus) {
+  if (!nextStatus) {
+    return;
+  }
+
+  if (nextStatus === ORDER_STATUSES.CANCELLED) {
+    handleCancelOrder(orderId);
+    return;
+  }
+
+  const outcome = updateOrderStatus(orderId, nextStatus);
+  if (!outcome.ok) {
+    showToast(outcome.error, 'error');
+    return;
+  }
+
+  showToast(`Order ${orderId} moved to ${outcome.order.status}.`, 'success');
+}
+
+function renderStatusTransitionControl(order) {
+  const safeId = escapeHtml(order.id);
+  const allowedNext = getAllowedOrderTransitions(order.status);
+
+  if (allowedNext.length === 0) {
+    return `<span class="text-xs text-base-content/50 italic">No transitions</span>`;
+  }
+
+  const options = allowedNext
+    .map((statusOption) => `<option value="${escapeHtml(statusOption)}">${escapeHtml(statusOption)}</option>`)
+    .join('');
+
+  return `
+    <select
+      data-action="change-status"
+      data-order-id="${safeId}"
+      aria-label="Change status for order ${safeId}"
+      class="select select-bordered select-xs"
+    >
+      <option value="">Move to...</option>
+      ${options}
+    </select>
+  `;
+}
+
 function renderOrderRows(orders) {
   return orders
     .map((order) => {
+      const safeId = escapeHtml(order.id);
       const items = Array.isArray(order.items) ? order.items : [];
       const totalUnits = items.reduce((sum, item) => sum + (Number(item.quantity) || 0), 0);
       const summaryPreview = items
         .map((item) => `${escapeHtml(item.name)} (x${Number(item.quantity) || 0})`)
         .join(', ');
 
+      const canCancel =
+        order.status !== ORDER_STATUSES.COMPLETED &&
+        order.status !== ORDER_STATUSES.CANCELLED &&
+        !order.stockRestored;
+
       return `
         <tr>
           <td>
-            <div class="font-mono font-semibold text-sm">${escapeHtml(order.id)}</div>
+            <div class="font-mono font-semibold text-sm">${safeId}</div>
             <div class="text-xs text-base-content/55">${escapeHtml(formatDate(order.createdAt))}</div>
           </td>
           <td>
@@ -369,19 +565,150 @@ function renderOrderRows(orders) {
             <div class="text-xs text-base-content/65 truncate max-w-xs">${summaryPreview || '—'}</div>
           </td>
           <td class="font-semibold">${formatCurrency(order.totalAmount)}</td>
-          <td>${renderOrderStatusBadge(order.status)}</td>
+          <td>
+            <div class="flex flex-col gap-1 items-start">
+              ${renderOrderStatusBadge(order.status)}
+              ${
+                order.stockRestored
+                  ? `<span class="text-[11px] text-base-content/60">Stock restored</span>`
+                  : ''
+              }
+            </div>
+          </td>
+          <td class="text-right">
+            <div class="inline-flex flex-wrap items-center justify-end gap-1.5">
+              <button
+                type="button"
+                data-action="details"
+                data-order-id="${safeId}"
+                class="btn btn-ghost btn-xs border border-base-300"
+              >
+                Details
+              </button>
+              ${renderStatusTransitionControl(order)}
+              ${
+                canCancel
+                  ? `<button
+                      type="button"
+                      data-action="cancel"
+                      data-order-id="${safeId}"
+                      class="btn btn-ghost btn-xs text-error border border-error/30 hover:bg-error hover:text-error-content"
+                    >
+                      Cancel
+                    </button>`
+                  : ''
+              }
+            </div>
+          </td>
         </tr>
       `;
     })
     .join('');
 }
 
-function handleOrdersClick(event) {
-  const trigger = event.target.closest('[data-action="create-order"]');
-  if (!trigger) {
+function renderOrdersTableOnly(container) {
+  const wrapper = container?.querySelector('#orders-table-wrapper');
+  if (!wrapper) {
     return;
   }
-  openCreateOrderModal();
+
+  const state = getState();
+  const totalOrdersCount = (state.orders || []).length;
+  const filteredOrders = getFilteredOrders(orderFilterState, state);
+
+  const hasActiveFilters =
+    Boolean(orderFilterState.search.trim()) || orderFilterState.status !== 'ALL';
+
+  const emptyHtml = renderEmptyState({
+    title: totalOrdersCount === 0 ? 'No orders yet' : 'No matching orders',
+    description:
+      totalOrdersCount === 0
+        ? 'Create your first customer order to deduct stock and track fulfillment.'
+        : 'No orders match your current search query or status filter.',
+    actionHtml: hasActiveFilters
+      ? `<button type="button" data-action="reset-filters" class="btn btn-sm btn-outline">Reset Filters</button>`
+      : `<button type="button" data-action="create-order" class="btn btn-sm btn-primary">+ Create Order</button>`
+  });
+
+  wrapper.innerHTML = renderTableShell({
+    headers: ['Order & Date', 'Customer', 'Items Summary', 'Total', 'Status', 'Actions'],
+    bodyHtml: renderOrderRows(filteredOrders),
+    emptyStateHtml: emptyHtml
+  });
+}
+
+function bindOrdersControls(container) {
+  const searchInput = container.querySelector('#order-search-input');
+  const statusSelect = container.querySelector('#order-status-filter');
+
+  searchInput?.addEventListener('input', (event) => {
+    orderFilterState.search = event.target.value;
+    renderOrdersTableOnly(container);
+  });
+
+  statusSelect?.addEventListener('change', (event) => {
+    orderFilterState.status = event.target.value;
+    renderOrdersTableOnly(container);
+  });
+}
+
+function handleOrdersClick(event) {
+  const actionEl = event.target.closest('[data-action]');
+  if (!actionEl) {
+    return;
+  }
+
+  const action = actionEl.dataset.action;
+
+  if (action === 'create-order') {
+    openCreateOrderModal();
+    return;
+  }
+
+  if (action === 'reset-filters') {
+    orderFilterState.search = '';
+    orderFilterState.status = 'ALL';
+    renderOrdersView(boundContainer);
+    return;
+  }
+
+  const orderId = actionEl.dataset.orderId;
+  if (!orderId) {
+    return;
+  }
+
+  if (action === 'details') {
+    openOrderDetailsModal(orderId);
+    return;
+  }
+
+  if (action === 'cancel') {
+    handleCancelOrder(orderId);
+  }
+}
+
+function handleOrdersChange(event) {
+  const selectEl = event.target.closest('select[data-action="change-status"]');
+  if (!selectEl) {
+    return;
+  }
+
+  const orderId = selectEl.dataset.orderId;
+  const nextStatus = selectEl.value;
+  selectEl.value = '';
+
+  if (orderId && nextStatus) {
+    handleStatusChange(orderId, nextStatus);
+  }
+}
+
+function buildStatusFilterOptions(selectedStatus) {
+  const allOpt = `<option value="ALL" ${selectedStatus === 'ALL' ? 'selected' : ''}>All Statuses</option>`;
+  const statusOpts = ORDER_STATUS_LIST.map((status) => {
+    const selected = status === selectedStatus ? 'selected' : '';
+    return `<option value="${escapeHtml(status)}" ${selected}>${escapeHtml(status)}</option>`;
+  }).join('');
+  return allOpt + statusOpts;
 }
 
 export function renderOrdersView(container = document.getElementById('main-content')) {
@@ -391,44 +718,53 @@ export function renderOrdersView(container = document.getElementById('main-conte
 
   if (boundContainer && boundContainer !== container) {
     boundContainer.removeEventListener('click', handleOrdersClick);
+    boundContainer.removeEventListener('change', handleOrdersChange);
   }
 
   if (!boundContainer || boundContainer !== container) {
     container.addEventListener('click', handleOrdersClick);
+    container.addEventListener('change', handleOrdersChange);
     boundContainer = container;
   }
 
-  const orders = getState().orders || [];
-  const emptyHtml = renderEmptyState({
-    title: 'No orders yet',
-    description: 'Create your first customer order to deduct stock and record revenue.',
-    actionHtml: `<button type="button" data-action="create-order" class="btn btn-sm btn-primary">+ Create Order</button>`
-  });
+  const totalCount = (getState().orders || []).length;
 
   container.innerHTML = `
     <section class="space-y-4">
       <div class="card bg-base-100 border border-base-300 shadow-sm">
-        <div class="card-body p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-          <div>
-            <h2 class="font-bold text-base">Customer Orders</h2>
-            <p class="text-xs text-base-content/65">
-              ${orders.length} order(s) recorded · Order lifecycle actions arrive in Milestone 08
-            </p>
+        <div class="card-body p-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 flex-1">
+            <input
+              id="order-search-input"
+              type="search"
+              value="${escapeHtml(orderFilterState.search)}"
+              placeholder="Search by Order ID, customer, or item..."
+              aria-label="Search orders"
+              class="input input-bordered input-sm w-full"
+            />
+
+            <select
+              id="order-status-filter"
+              aria-label="Filter orders by status"
+              class="select select-bordered select-sm w-full"
+            >
+              ${buildStatusFilterOptions(orderFilterState.status)}
+            </select>
           </div>
 
-          <button type="button" data-action="create-order" class="btn btn-primary btn-sm shrink-0">
-            + Create Order
-          </button>
+          <div class="flex items-center justify-between lg:justify-end gap-3">
+            <span class="text-xs text-base-content/65">${totalCount} total order(s)</span>
+            <button type="button" data-action="create-order" class="btn btn-primary btn-sm shrink-0">
+              + Create Order
+            </button>
+          </div>
         </div>
       </div>
 
-      <div id="orders-table-wrapper">
-        ${renderTableShell({
-          headers: ['Order & Date', 'Customer', 'Items Summary', 'Total', 'Status'],
-          bodyHtml: renderOrderRows(orders),
-          emptyStateHtml: emptyHtml
-        })}
-      </div>
+      <div id="orders-table-wrapper"></div>
     </section>
   `;
+
+  bindOrdersControls(container);
+  renderOrdersTableOnly(container);
 }

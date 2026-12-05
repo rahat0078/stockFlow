@@ -132,3 +132,38 @@
 - **Incorrect / Suboptimal AI Suggestion & How I Handled It:**
   - **Issue:** Selecting the same product across two separate line items in the modal could bypass per-row stock checks if combined quantity exceeded available stock.
   - **Fix:** Aggregated requested quantities by `productId` during validation (`requestedByProduct`) before approving the order or deducting stock.
+
+  ### 5. Order Management: Lifecycle, Cancellation & Stock Restoration
+
+- **Prompt Summary:**
+  > "Implement order search and status filtering, controlled status transitions, completed-order immutability, automatic stock restoration on cancellation with duplicate-cancellation prevention, and the Order Details modal and lifecycle actions."
+
+- **AI-Generated Code Snippet Used:**
+  ```javascript
+  // src/js/services/orderService.js
+  if (order.status === ORDER_STATUSES.COMPLETED) {
+    return {
+      ok: false,
+      error: 'Completed orders cannot be cancelled.'
+    };
+  }
+  if (order.status === ORDER_STATUSES.CANCELLED || order.stockRestored === true) {
+    return {
+      ok: false,
+      error: 'Order is already cancelled and stock has already been restored.'
+    };
+  }
+  ```
+
+- **Human Modifications:**
+  - Verified that `Completed` and `Cancelled` orders restrict invalid transitions in both service logic and UI controls, while `stockRestored` prevents double stock addition on repeated cancellation attempts.
+  - Checked that cancelling an order records restoration entries in `stockHistory` and an audit entry in `activities` within a single state update.
+
+- **How I Tested:**
+  - Filtered and searched orders by ID, customer name, product, and status, then opened the Order Details modal to verify line-item price snapshots and totals.
+  - Moved an order through allowed status transitions (`Pending -> Processing -> Completed`) and verified `Completed` orders block cancellation and status changes.
+  - Cancelled an active order, confirmed product stock increased back to expected levels with `stockHistory` and `activities` logs, tested duplicate cancellation prevention, and refreshed the page to verify persistence.
+
+- **Incorrect / Suboptimal AI Suggestion & How I Handled It:**
+  - **Issue:** Route-level re-renders on store updates could close or disrupt an open Order Details modal if UI state was not isolated cleanly.
+  - **Fix:** Kept modal rendering independent of background list refreshes and verified lifecycle actions update the state and table cleanly without stale UI references.
