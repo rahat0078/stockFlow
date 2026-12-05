@@ -4,6 +4,7 @@
  * and active view rendering (delegating feature views when implemented).
  */
 
+import { renderInventoryView } from '../views/inventoryView.js';
 import { renderProductsView } from '../views/productsView.js';
 
 const ROUTES = {
@@ -20,7 +21,7 @@ const ROUTES = {
   inventory: {
     title: 'Inventory',
     subtitle: 'Stock levels, thresholds & adjustment history',
-    description: 'Stock adjustment controls, threshold configuration, and movement logs will render here in Milestone 06.'
+    description: 'Monitor stock levels, adjust stock quantities, configure low-stock thresholds, and review movement history.'
   },
   orders: {
     title: 'Orders',
@@ -112,6 +113,8 @@ export function renderActiveRoute() {
 
   if (activeRouteKey === 'products') {
     renderProductsView(mainContent);
+  } else if (activeRouteKey === 'inventory') {
+    renderInventoryView(mainContent);
   } else {
     renderRoutePlaceholder(activeRouteKey, routeConfig);
   }

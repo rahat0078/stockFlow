@@ -70,3 +70,35 @@
 - **Incorrect / Suboptimal AI Suggestion & How I Handled It:**
   - **Issue:** During review, re-rendering the entire Products view on every store update risked resetting active search/filter inputs if not preserved carefully.
   - **Fix:** Kept active filter state (`search`, `category`, `sortBy`) synchronized with the view renderer so table updates preserve the user's current search and filter selections.
+
+
+### 3. Inventory Management & Stock Tracking
+
+- **Prompt Summary:**
+  > "Implement inventory overview calculations, stock increase/decrease adjustments with negative-stock prevention, low-stock threshold updates, stock movement history, and the Inventory view with layout and store wiring."
+
+- **AI-Generated Code Snippet Used:**
+  ```javascript
+  // src/js/services/inventoryService.js
+  const nextStock = previousStock + delta;
+  if (nextStock < 0) {
+    return {
+      ok: false,
+      error: `Cannot decrease stock by ${parsedQty}; only ${previousStock} unit(s) available for "${product.name}".`
+    };
+  }
+  ```
+
+- **Human Modifications:**
+  - Verified that stock status classifications (`Out of Stock`, `Low Stock`, `In Stock`) align consistently across summary cards, table badges, and status filters.
+  - Confirmed that stock adjustments and threshold edits append accurate audit entries to `stockHistory` and `activities` without altering unrelated product metadata.
+
+- **How I Tested:**
+  - Checked `In Stock`, `Low Stock`, and `Out of Stock` badge states and summary counts against current product stock and thresholds.
+  - Tested stock increase (`+`) and decrease (`-`) via the adjustment modal with a valid reason, verifying live stock preview, updated stock counts, and new entries in stock movement history.
+  - Attempted to decrease stock beyond available units to confirm negative-stock prevention blocks the operation cleanly without mutating state.
+  - Updated a product's low-stock threshold, refreshed the page, and verified persistence in `LocalStorage`.
+
+- **Incorrect / Suboptimal AI Suggestion & How I Handled It:**
+  - **Issue:** A stock adjustment could be submitted with an empty or whitespace-only reason if not explicitly guarded, making stock movement logs less informative.
+  - **Fix:** Enforced required non-empty reason validation in `adjustStock()` with inline form error feedback before updating state.
